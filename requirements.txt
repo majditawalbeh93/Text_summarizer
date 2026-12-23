@@ -4,4 +4,5 @@ python-docx
 python-pptx
 scikit-learn
 numpy
+pandas
 google-genai

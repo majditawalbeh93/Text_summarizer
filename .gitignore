@@ -2,3 +2,7 @@
 __pycache__/
 *.pyc
 .env
+
+copilot_history.db
+
+.streamlit/secrets.toml
