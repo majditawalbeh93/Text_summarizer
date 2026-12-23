@@ -21,7 +21,7 @@ except Exception:
 
 # ------------------ Page Config ------------------
 st.set_page_config(
-    page_title="Text Summarizer Pro",
+    page_title="Document Copilot Pro",
     page_icon="📚",
     layout="wide",
     initial_sidebar_state="expanded",
@@ -43,7 +43,7 @@ def get_bg_css(image_path: str) -> str:
     return f"""
     .stApp {{
         background-image:
-            linear-gradient(rgba(11, 17, 32, 0.78), rgba(15, 23, 42, 0.86)),
+            linear-gradient(rgba(11, 17, 32, 0.80), rgba(15, 23, 42, 0.88)),
             url("data:image/{ext};base64,{b64}");
         background-size: cover;
         background-position: center;
@@ -70,7 +70,7 @@ st.markdown(
         max-width: 1200px;
     }}
     .hero-box {{
-        background: rgba(15, 23, 42, 0.72);
+        background: rgba(15, 23, 42, 0.75);
         backdrop-filter: blur(10px);
         border: 1px solid rgba(56, 189, 248, 0.25);
         border-radius: 16px;
@@ -92,7 +92,7 @@ st.markdown(
         line-height: 1.7;
     }}
     .step-card {{
-        background: rgba(30, 41, 59, 0.68);
+        background: rgba(30, 41, 59, 0.70);
         backdrop-filter: blur(8px);
         border: 1px solid rgba(148, 163, 184, 0.2);
         border-radius: 14px;
@@ -118,12 +118,12 @@ st.markdown(
         color: #94a3b8;
     }}
     section[data-testid="stSidebar"] {{
-        background-color: rgba(11, 17, 32, 0.94) !important;
+        background-color: rgba(11, 17, 32, 0.95) !important;
         direction: rtl;
         text-align: right;
     }}
     div[data-testid="stMetric"] {{
-        background: rgba(30, 41, 59, 0.7);
+        background: rgba(30, 41, 59, 0.72);
         border: 1px solid rgba(148, 163, 184, 0.2);
         border-radius: 12px;
         padding: 12px 16px;
@@ -133,13 +133,13 @@ st.markdown(
         direction: rtl;
     }}
     .stTabs [data-baseweb="tab"] {{
-        background-color: rgba(30, 41, 59, 0.75);
+        background-color: rgba(30, 41, 59, 0.78);
         border-radius: 8px 8px 0 0;
         padding: 8px 18px;
         font-weight: 600;
     }}
     div[data-testid="stChatMessage"] {{
-        background: rgba(15, 23, 42, 0.72);
+        background: rgba(15, 23, 42, 0.75);
         border: 1px solid rgba(148, 163, 184, 0.16);
         border-radius: 12px;
         padding: 10px 14px;
@@ -155,7 +155,7 @@ st.markdown(
 st.markdown(
     """
     <div class="hero-box">
-        <div class="hero-title">📚 Text Summarizer Pro — Document Copilot</div>
+        <div class="hero-title">📚 Document Copilot Pro</div>
         <p class="hero-sub">ارفع أي ملف <b>PDF</b> أو <b>Word</b> أو <b>PowerPoint</b>، واحصل على ملخص عربي منظم، ومقارنة مع <b>Extractive Baseline</b>، ودردشة تفاعلية تجاوبك من داخل الملف مع إسناد الصفحات.</p>
     </div>
     """,
@@ -288,11 +288,34 @@ def retrieve_relevant_chunks(question: str, chunks: list, top_k: int = 4):
     except Exception:
         return chunks[:top_k]
 
-# ------------------ Gemini Engine ------------------
+# ------------------ AI Engine with Automatic Fallback ------------------
+def generate_with_fallback(client, preferred_model: str, prompt: str) -> str:
+    candidates = []
+    for m in [preferred_model, "gemini-3.5-flash-lite", "gemini-2.5-flash-lite", "gemini-2.5-flash"]:
+        m_clean = (m or "").strip()
+        if m_clean and m_clean not in candidates:
+            candidates.append(m_clean)
+
+    last_err = None
+    for model_id in candidates:
+        try:
+            resp = client.models.generate_content(model=model_id, contents=prompt)
+            txt = (resp.text or "").strip()
+            if txt:
+                return txt
+        except Exception as e:
+            last_err = e
+            err_str = str(e)
+            if "404" in err_str or "NOT_FOUND" in err_str or "no longer available" in err_str:
+                continue
+            raise RuntimeError("تعذر الاتصال بالمحرك الذكي حالياً. تحقق من المفتاح أو حصة الاستخدام.") from e
+
+    raise RuntimeError("النموذج المحدد غير متاح حالياً لحسابك. جرّب تحديث اسم النموذج في الإعدادات.") from last_err
+
 @st.cache_data(show_spinner=False)
 def map_reduce_arabic_summary(api_key: str, model_name: str, chunks_tuple: tuple, detail_level: str):
     if genai is None:
-        raise RuntimeError("مكتبة google-genai غير مثبتة.")
+        raise RuntimeError("حزمة المحرك الذكي غير مثبتة.")
     client = genai.Client(api_key=api_key)
 
     map_notes = []
@@ -303,8 +326,8 @@ def map_reduce_arabic_summary(api_key: str, model_name: str, chunks_tuple: tuple
             "استخرج:\n1) ملخصاً مركزاً (3-4 أسطر).\n2) أهم 3 نقاط أو نتائج.\n"
             f"المصدر: {src}\nالنص:\n{text[:7000]}"
         )
-        resp = client.models.generate_content(model=model_name, contents=prompt)
-        map_notes.append(f"### [{src}]\n{(resp.text or '').strip()}")
+        note_txt = generate_with_fallback(client, model_name, prompt)
+        map_notes.append(f"### [{src}]\n{note_txt}")
 
     combined_notes = "\n\n".join(map_notes)
     reduce_prompt = (
@@ -316,12 +339,12 @@ def map_reduce_arabic_summary(api_key: str, model_name: str, chunks_tuple: tuple
         "4. **5 أسئلة مراجعة** مبنية على المحتوى فقط.\n\n"
         f"{combined_notes[:30000]}"
     )
-    final_resp = client.models.generate_content(model=model_name, contents=reduce_prompt)
-    return (final_resp.text or "").strip(), map_notes
+    final_txt = generate_with_fallback(client, model_name, reduce_prompt)
+    return final_txt, map_notes
 
 def answer_from_document(api_key: str, model_name: str, question: str, relevant_chunks: list):
     if genai is None:
-        raise RuntimeError("مكتبة google-genai غير مثبتة.")
+        raise RuntimeError("حزمة المحرك الذكي غير مثبتة.")
     client = genai.Client(api_key=api_key)
     context = "\n\n".join(f"[{c['source']}]\n{c['text'][:4000]}" for c in relevant_chunks)
     prompt = (
@@ -332,16 +355,15 @@ def answer_from_document(api_key: str, model_name: str, question: str, relevant_
         f"سؤال المستخدم:\n{question}\n\n"
         f"المقاطع ذات الصلة:\n{context}"
     )
-    resp = client.models.generate_content(model=model_name, contents=prompt)
-    return (resp.text or "").strip()
+    return generate_with_fallback(client, model_name, prompt)
 
-# ------------------ Sidebar (Clean & Organized) ------------------
+# ------------------ Sidebar (Clean & Collapsed) ------------------
 with st.sidebar:
     st.markdown("### ⚙️ إعدادات التحليل")
     detail_level = st.select_slider("مستوى التفصيل", options=["مختصر", "متوسط", "مفصّل"], value="متوسط")
     drop_abbrev = st.checkbox("تنظيف قوائم الاختصارات والتكرار", value=True)
 
-    with st.expander("🛠️ إعدادات متقدمة"):
+    with st.expander("🛠️ إعدادات متقدمة", expanded=False):
         max_chunks = st.slider("الحد الأقصى للمقاطع (Map)", 3, 25, 10)
         ratio = st.slider("نسبة التلخيص (Baseline)", 0.05, 0.35, 0.12, 0.05)
         max_sentences = st.slider("حد الجمل (Baseline)", 5, 25, 12)
@@ -352,11 +374,11 @@ with st.sidebar:
     else:
         default_key = os.getenv("GEMINI_API_KEY", "")
 
-    with st.expander("🔑 إعدادات Gemini API", expanded=not bool(default_key)):
-        api_key = st.text_input("GEMINI_API_KEY", value=default_key, type="password")
-        model_name = st.text_input("اسم النموذج", value="gemini-2.5-flash")
+    with st.expander("🔑 إعدادات المحرك", expanded=False):
+        api_key = st.text_input("مفتاح الربط (API Key)", value=default_key, type="password")
+        model_name = st.text_input("معرّف النموذج", value="gemini-3.5-flash-lite")
         if default_key:
-            st.success("المفتاح محفوظ تلقائياً من Secrets ✓")
+            st.success("المفتاح مفعّل تلقائياً ✓")
 
 # ------------------ Main Workspace ------------------
 uploaded = st.file_uploader("ارفع ملفاً للبدء (PDF, DOCX, PPTX)", type=["pdf", "docx", "pptx"])
@@ -406,20 +428,17 @@ else:
         selected_chunks = chunks[:max_chunks]
         full_text = "\n\n".join(f"[{src}]\n{txt}" for src, txt in cleaned)
 
-        # Stats Row
         m1, m2, m3, m4 = st.columns(4)
         m1.metric("الصفحات / الشرائح", len(cleaned))
         m2.metric("إجمالي الكلمات", f"{len(full_text.split()):,}")
         m3.metric("عدد المقاطع", len(chunks))
         m4.metric("المستخدمة في Map", len(selected_chunks))
 
-        # Baseline + Keywords
         t0 = time.perf_counter()
         base_summary = extractive_summary(full_text, ratio=ratio, max_sentences=max_sentences)
         keywords = top_keywords(full_text, top_n=15)
         elapsed_base = time.perf_counter() - t0
 
-        # Tabs
         tab_chat, tab_compare, tab_keys, tab_sources = st.tabs([
             "💬 دردشة مع الملف (Copilot)",
             "⚖️ مقارنة (AI مقابل Baseline)",
@@ -440,17 +459,23 @@ else:
             if qb4.button("⚡ مقارنة بالـ Baseline", use_container_width=True):
                 clicked_prompt = f"قارن بين هذا الملخص الاستخراجي:\n{base_summary[:2000]}\nوبين أهم الأفكار الفعلية في الملف، وما الذي فاته الملخص الاستخراجي؟"
 
-            # Render Chat History
-            for msg in st.session_state.get("chat_history", []):
+            for idx, msg in enumerate(st.session_state.get("chat_history", [])):
                 with st.chat_message(msg["role"]):
                     st.markdown(msg["content"])
+                    if msg["role"] == "assistant":
+                        st.download_button(
+                            "⬇️ تحميل هذا الرد (MD)",
+                            data=msg["content"].encode("utf-8"),
+                            file_name=f"reply_{idx+1}.md",
+                            key=f"dl_reply_{idx}",
+                        )
 
             user_q = st.chat_input("اسأل أي سؤال من داخل الملف المرفوع...")
             active_q = clicked_prompt or user_q
 
             if active_q:
                 if not api_key.strip():
-                    st.info("يرجى إضافة GEMINI_API_KEY في Secrets أو في الإعدادات الجانبية لتشغيل الدردشة.")
+                    st.info("يرجى تفعيل مفتاح الربط في الإعدادات لتشغيل الدردشة.")
                 else:
                     st.session_state["chat_history"].append({"role": "user", "content": active_q})
                     with st.chat_message("user"):
@@ -466,15 +491,15 @@ else:
                                 st.markdown(full_ans)
                                 st.session_state["chat_history"].append({"role": "assistant", "content": full_ans})
                             except Exception as e:
-                                st.error(f"حدث خطأ أثناء الإجابة: {e}")
+                                st.error(str(e))
 
         with tab_compare:
-            if st.button("🚀 توليد التقرير العربي الكامل (Map-Reduce)", use_container_width=True):
+            if st.button("🚀 توليد التقرير العربي الكامل", use_container_width=True):
                 if not api_key.strip():
-                    st.info("يرجى إضافة GEMINI_API_KEY لتوليد التقرير الذكي.")
+                    st.info("يرجى تفعيل مفتاح الربط لتوليد التقرير الذكي.")
                 else:
                     try:
-                        with st.spinner("⏳ جاري تنفيذ Map-Reduce واستخراج التقرير..."):
+                        with st.spinner("⏳ جاري تحليل المقاطع وبناء التقرير..."):
                             chunks_tuple = tuple((c["source"], c["text"]) for c in selected_chunks)
                             ai_rep, m_notes = map_reduce_arabic_summary(
                                 api_key.strip(), model_name.strip(), chunks_tuple, detail_level
@@ -482,11 +507,11 @@ else:
                             st.session_state["ai_report"] = ai_rep
                             st.session_state["map_notes"] = m_notes
                     except Exception as e:
-                        st.error(f"حدث خطأ أثناء التلخيص: {e}")
+                        st.error(str(e))
 
             col_ai, col_base = st.columns(2)
             with col_ai:
-                st.markdown("#### 🧠 التقرير العربي الذكي (Map-Reduce)")
+                st.markdown("#### 🧠 التقرير العربي الذكي")
                 if st.session_state.get("ai_report"):
                     st.markdown(st.session_state["ai_report"])
                 else:
@@ -502,7 +527,7 @@ else:
         with tab_sources:
             notes = st.session_state.get("map_notes", [])
             if notes:
-                st.markdown("#### ملخصات المقاطع (Map Notes):")
+                st.markdown("#### ملخصات المقاطع:")
                 for note in notes:
                     with st.expander(note.splitlines()[0][:80]):
                         st.markdown(note)
@@ -512,16 +537,28 @@ else:
                     with st.expander(c["source"]):
                         st.write(c["text"][:1500])
 
-        # Export Button
+        chat_export = "\n\n".join(
+            f"**{'المستخدم' if m['role']=='user' else 'المساعد'}:**\n{m['content']}"
+            for m in st.session_state.get("chat_history", [])
+        )
         final_md = (
             f"# Summary Report: {uploaded.name}\n\n"
-            f"## Arabic Smart Report (Map-Reduce)\n{st.session_state.get('ai_report') or 'Not generated yet'}\n\n"
+            f"## Smart Report\n{st.session_state.get('ai_report') or 'Not generated yet'}\n\n"
             f"## Extractive Baseline\n{base_summary}\n\n"
+            f"## Chat Log\n{chat_export or 'No messages'}\n\n"
             f"## Top Keywords\n" + ", ".join(f"{w} ({n})" for w, n in keywords)
         )
-        st.download_button(
+
+        d1, d2 = st.columns(2)
+        d1.download_button(
             "⬇️ تحميل التقرير الكامل (Markdown)",
             data=final_md.encode("utf-8"),
             file_name=f"{uploaded.name}_summary.md",
+            use_container_width=True,
+        )
+        d2.download_button(
+            "⬇️ تحميل التقرير الكامل (TXT)",
+            data=final_md.encode("utf-8"),
+            file_name=f"{uploaded.name}_summary.txt",
             use_container_width=True,
         )
