@@ -167,7 +167,7 @@ def render_footer():
             {logo_html}
             <div class="credits-header">
                 <span class="uni-badge">🎓 جامعة عجلون الوطنية</span>
-                <span class="sup-badge">👨‍🏫 إشراف الدكتور: د. أحمد أبو شريعة</span>
+                <span class="sup-badge">👨‍🏫 إشراف الدكتور: أحمد أبو شريعة</span>
             </div>
             <div class="team-grid">
                 <span class="member-chip">👤 مجدي طوالبة</span>

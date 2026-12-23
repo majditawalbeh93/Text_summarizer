@@ -50,10 +50,18 @@ st.set_page_config(
     page_title=APP_TITLE,
     page_icon="📚",
     layout="wide",
-    initial_sidebar_state="expanded",
+    initial_sidebar_state="collapsed",
 )
 inject_custom_css()
-render_hero()
+
+# قراءة المفتاح بالخلفية فقط (يعمل مع Render و Streamlit Cloud ومحلياً)
+api_key = os.getenv("GEMINI_API_KEY", "")
+if not api_key:
+    try:
+        if "GEMINI_API_KEY" in st.secrets:
+            api_key = st.secrets["GEMINI_API_KEY"]
+    except Exception:
+        api_key = ""
 
 
 def _extract_uploaded(uploaded_file):
@@ -68,59 +76,45 @@ def _extract_uploaded(uploaded_file):
     return [], {"total_units": 0, "extracted_units": 0, "empty_units": 0}
 
 
-# ------------------ Sidebar ------------------
-with st.sidebar:
-    st.markdown("### ⚙️ لوحة التحكم")
-    mode_name = st.selectbox(
-        "أسلوب الصياغة (Temperature)",
-        options=list(GENERATION_MODES.keys()),
-        index=1,
-        help="يتحكم بدرجة الدقة مقابل مرونة إعادة الصياغة.",
-    )
-    st.caption(GENERATION_MODES[mode_name]["desc"])
+# ------------------ Top Navigation Bar (بديل الشريط الجانبي) ------------------
+nav_status, nav_spacer, nav_settings, nav_guide = st.columns([1.4, 2.6, 1.1, 1.2])
+with nav_status:
+    if api_key.strip():
+        st.markdown('<span class="source-badge" style="border-color:#22c55e; color:#4ade80; padding:6px 14px;">🟢 المحرك الذكي: مفعّل</span>', unsafe_allow_html=True)
+    else:
+        st.markdown('<span class="source-badge" style="border-color:#ef4444; color:#f87171; padding:6px 14px;">🔴 المحرك الذكي: غير مفعّل</span>', unsafe_allow_html=True)
 
-    persona = st.selectbox("الجمهور المستهدف (Persona)", options=list(SUMMARY_PERSONAS.keys()), index=0)
-    detail_level = st.select_slider("مستوى التفصيل", options=["مختصر", "متوسط", "مفصّل"], value="متوسط")
-    drop_repeated = st.checkbox("تنظيف الترويسات والتكرار تلقائياً", value=True)
-
-    with st.expander("🛠️ إعدادات التقسيم والتلخيص الهرمي", expanded=False):
+with nav_settings:
+    with st.popover("⚙️ إعدادات التحليل", width="stretch"):
+        mode_name = st.selectbox(
+            "أسلوب الصياغة (Temperature)",
+            options=list(GENERATION_MODES.keys()),
+            index=1,
+            help="يتحكم بدرجة الدقة مقابل مرونة إعادة الصياغة.",
+        )
+        st.caption(GENERATION_MODES[mode_name]["desc"])
+        persona = st.selectbox("الجمهور المستهدف (Persona)", options=list(SUMMARY_PERSONAS.keys()), index=0)
+        detail_level = st.select_slider("مستوى التفصيل", options=["مختصر", "متوسط", "مفصّل"], value="متوسط")
+        drop_repeated = st.checkbox("تنظيف الترويسات والتكرار تلقائياً", value=True)
+        st.markdown("---")
         chunk_words = st.slider("حجم المقطع (كلمة)", 400, 1200, 1000, 50)
         chunks_per_unit = st.slider("مقاطع لكل وحدة/فصل (Map)", 1, 6, 5)
         base_ratio = st.slider("نسبة التلخيص الاستخراجي", 0.05, 0.35, 0.15, 0.05)
 
-    # قراءة المفتاح بالخلفية فقط (بدون إظهار مربع الإدخال في الواجهة)
-    api_key = ""
-    try:
-        if "GEMINI_API_KEY" in st.secrets:
-            api_key = st.secrets["GEMINI_API_KEY"]
-    except Exception:
-        api_key = os.getenv("GEMINI_API_KEY", "")
-
-    st.markdown("---")
-    if api_key.strip():
-        st.success("🟢 المحرك الذكي: مفعّل")
-    else:
-        st.warning("🔴 المحرك الذكي: غير مفعّل")
-
-    recent = load_recent_sessions()
-    if recent:
-        with st.expander("🕘 آخر التقارير المحفوظة محلياً", expanded=False):
-            for s in recent:
-                st.markdown(f"**{s['doc_name']}** — `{s['created_at']}` ({s['words_count']:,} كلمة)")
-
-
-# ------------------ Upload, Demo & Project Guide ------------------
-col_up, col_demo, col_guide = st.columns([2.6, 1.1, 1.0])
-with col_up:
-    uploaded = st.file_uploader("ارفع مستنداً عربياً (PDF, DOCX, PPTX)", type=["pdf", "docx", "pptx"])
-with col_demo:
-    st.markdown("<div style='height:28px;'></div>", unsafe_allow_html=True)
-    if st.button("⚡ جرّب مستنداً جاهزاً", type="primary", width="stretch"):
-        st.session_state["use_demo"] = True
-with col_guide:
-    st.markdown("<div style='height:28px;'></div>", unsafe_allow_html=True)
+with nav_guide:
     if st.button("📖 كيف يعمل المشروع؟", width="stretch"):
         show_project_guide_dialog()
+
+# ------------------ Hero Section ------------------
+render_hero()
+
+# ------------------ Upload & Demo ------------------
+uploaded = st.file_uploader("📂 ارفع مستنداً عربياً (PDF, DOCX, PPTX)", type=["pdf", "docx", "pptx"])
+
+_, b_col1, _ = st.columns([1.6, 1.6, 1.6])
+with b_col1:
+    if st.button("⚡ جرّب مستنداً عربياً جاهزاً", type="primary", width="stretch"):
+        st.session_state["use_demo"] = True
 
 if uploaded is not None:
     st.session_state["use_demo"] = False
@@ -323,7 +317,7 @@ with tab_chat:
                     except Exception as e:
                         st.error(str(e))
 
-# ==================== TAB 3: Evaluation Lab (ROUGE + G-EVAL + Hallucination) ====================
+# ==================== TAB 3: Evaluation Lab ====================
 with tab_eval:
     st.markdown("#### ⚖️ مقارنة التلخيص التوليدي (Abstractive) مقابل الاستخراجي (Extractive Baseline)")
     hier = st.session_state.get("hier_result")
