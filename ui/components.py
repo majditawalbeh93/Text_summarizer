@@ -4,6 +4,7 @@ from pathlib import Path
 import streamlit as st
 
 
+@st.cache_data
 def _get_uni_logo_html() -> str:
     for candidate in ("assets/anu_logo.webp", "assets/anu_logo.png", "anu_logo.webp", "2522024.webp"):
         p = Path(candidate)

@@ -64,9 +64,8 @@ if not api_key:
         api_key = ""
 
 
-def _extract_uploaded(uploaded_file):
-    raw = uploaded_file.read()
-    ext = uploaded_file.name.split(".")[-1].lower()
+@st.cache_data(show_spinner=False)
+def _extract_bytes_cached(raw: bytes, ext: str):
     if ext == "pdf":
         return extract_from_pdf(raw)
     if ext == "docx":
@@ -74,6 +73,22 @@ def _extract_uploaded(uploaded_file):
     if ext == "pptx":
         return extract_from_pptx(raw)
     return [], {"total_units": 0, "extracted_units": 0, "empty_units": 0}
+
+
+def _extract_uploaded(uploaded_file):
+    ext = uploaded_file.name.split(".")[-1].lower()
+    return _extract_bytes_cached(uploaded_file.getvalue(), ext)
+
+
+@st.cache_data(show_spinner=False)
+def _run_nlp_analytics_cached(full_text: str, base_ratio: float):
+    t0 = time.perf_counter()
+    stats = compute_text_stats(full_text)
+    base_summary = extractive_arabic_summary(full_text, ratio=base_ratio, max_sentences=8, max_words=350)
+    unigrams = extract_top_unigrams(full_text, top_n=15)
+    bigrams = extract_top_bigrams_ppmi(full_text, top_n=12, min_freq=3)
+    elapsed_base = time.perf_counter() - t0
+    return stats, base_summary, unigrams, bigrams, elapsed_base
 
 
 # ------------------ Top Navigation Bar (بديل الشريط الجانبي) ------------------
@@ -171,12 +186,7 @@ chunks = build_smart_chunks(selected_sections, chunk_words=chunk_words, overlap_
 units = group_chunks_into_units(chunks, chunks_per_unit=chunks_per_unit)
 full_text = "\n\n".join(f"[{src}]\n{txt}" for src, txt in selected_sections)
 
-t0 = time.perf_counter()
-stats = compute_text_stats(full_text)
-base_summary = extractive_arabic_summary(full_text, ratio=base_ratio, max_sentences=8, max_words=350)
-unigrams = extract_top_unigrams(full_text, top_n=15)
-bigrams = extract_top_bigrams_ppmi(full_text, top_n=12, min_freq=3)
-elapsed_base = time.perf_counter() - t0
+stats, base_summary, unigrams, bigrams, elapsed_base = _run_nlp_analytics_cached(full_text, base_ratio)
 
 # ------------------ Top Metrics & Coverage Meter ------------------
 m1, m2, m3, m4 = st.columns(4)

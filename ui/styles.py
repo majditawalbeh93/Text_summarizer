@@ -4,6 +4,7 @@ from pathlib import Path
 import streamlit as st
 
 
+@st.cache_data
 def _load_bg_css() -> str:
     for candidate in ("assets/bg.jpeg", "assetsbg.jpeg"):
         p = Path(candidate)
